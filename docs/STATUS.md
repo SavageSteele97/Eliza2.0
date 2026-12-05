@@ -2,26 +2,29 @@
 
 ## Committed
 - Python project metadata and console entry point.
-- Verbatim transcribed 1966 DOCTOR script from the CACM appendix, with attribution in the source file.
-- Script parser and matcher for standard rules, priorities, simple substitutions, keyword links, DLIST classes, wildcard groups, and numbered captures.
-- One session pipeline: ELIZA produces response candidates; optional neural checkpoint ranks only those candidates.
-- Persistent SQLite facts and correction examples with explicit commands.
-- Random-initialized byte-level Transformer and dialogue-JSONL training path.
-- Unit tests and GitHub Actions test workflow.
+- Verbatim transcribed 1966 DOCTOR script from the CACM appendix.
+- Script parser for keyword priorities, substitutions, keyword links, DLIST classes, wildcard groups, numbered captures, and rotating reassemblies.
+- PRE reassembly execution and four-slot script MEMORY pre-recording/retrieval.
+- One conversation pipeline: ELIZA generates candidate replies; an optional randomly initialized neural model ranks only those candidates.
+- Persistent SQLite facts and corrections.
+- Random-init byte-level Transformer and response-only training loop.
+- Pinned OASST1 preparation script that reconstructs multi-turn context and writes train/validation JSONL plus provenance.
+- Regression tests for the original script, PRE, memory, and dataset reconstruction.
+- GitHub Actions test workflow.
 
-## Known limitations
-- Full MAD/SLIP behavior is not reproduced.
-- PRE reassembly rules and the original four-slot script MEMORY pre-recording behavior are not implemented yet.
-- NEWKEY handling is basic: it advances to another matching keyword when a decomposition has no usable reassembly.
-- Synonym/DLIST and pattern semantics still need comparison against the original program and expanded regression tests.
-- The neural reranker has not been trained and must not be enabled without a checkpoint produced by the training script.
-- No training corpus has been downloaded or licensed/curated.
-- No local tests have been executed in this environment; CI is configured but has not yet reported a result.
-- No Windows installer or release ZIP exists.
+## Not yet verified or complete
+- Latest GitHub Actions runs are still installing dependencies / queued; no passing result for the newest commits has been confirmed.
+- The parser is a Python reimplementation, not a bit-for-bit MAD/SLIP emulator. It still needs broader compatibility tests against known original ELIZA transcripts.
+- Memory behavior is implemented as a four-entry queue with rotating templates; exact historical runtime scheduling still needs validation.
+- The OASST1 corpus has not yet been downloaded on the user's PC. Its dataset card declares Apache-2.0; review its terms and provenance before redistribution.
+- No neural checkpoint has been trained. A small ranker will only select among script-authored replies; it is not a general-knowledge chatbot.
+- No five-minute conversation evaluation has been run.
+- No Windows release ZIP or installer exists.
 
 ## Next milestones
-1. Verify CI and repair any failing tests.
-2. Implement PRE and the four-entry script MEMORY mechanism.
-3. Build a licensed dataset preprocessing/download pipeline with provenance manifest.
-4. Train on user's Windows GPU, evaluate held-out dialogue and context tests, and only then activate the neural ranker.
-5. Package a Windows launcher after real local testing.
+1. Get CI green and fix regressions.
+2. Compare script behavior against reference ELIZA test conversations.
+3. Download/prepare OASST1 and record corpus counts and provenance.
+4. Train from random initialization on the target Windows GPU, then evaluate held-out ranking quality and multi-turn context behavior.
+5. Add memory-aware tests and run five-minute conversation trials.
+6. Package only after verified Windows launch and tests.
