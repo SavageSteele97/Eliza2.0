@@ -49,6 +49,8 @@ class ElizaSession:
         if self.ranker is not None:
             answer = self.ranker.choose(self._context(text), candidates)
         else:
-            answer = self.engine.respond(text)
+            # Candidate generation already advanced the script's reassembly
+            # cycle; use that same candidate list instead of generating twice.
+            answer = candidates[0]
         self.history.append((text, answer))
         return answer
