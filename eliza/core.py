@@ -111,12 +111,13 @@ class ElizaScript:
                     continue
                 # Word classes: (WORD DLIST(/TAG WORD ...))
                 if entry[0] == "DLIST":
+                    # DLIST(/TAG OTHER_TAG) declares that this keyword belongs
+                    # to each named synonym class.
                     class_words = _flatten_words(entry[1:])
                     for tag in class_words:
-                        if tag.startswith("/"):
-                            self.synonym_classes.setdefault(tag[1:], set()).update(
-                                w for w in class_words if not w.startswith("/")
-                            )
+                        class_name = tag[1:] if tag.startswith("/") else tag
+                        if class_name:
+                            self.synonym_classes.setdefault(class_name, set()).add(name)
                     continue
                 # Link-only keyword: (HOW (=WHAT))
                 if isinstance(entry[0], str) and entry[0].startswith("="):
@@ -176,8 +177,11 @@ class ElizaScript:
                     group = group[1:]
                 elif group[0].startswith("*"):
                     group[0] = group[0][1:]
-                if len(group) == 1 and group[0].startswith("/"):
-                    allowed = self.synonym_classes.get(group[0][1:], set())
+                if group and group[0].startswith("/"):
+                    allowed = set()
+                    for class_name in group:
+                        class_name = class_name[1:] if class_name.startswith("/") else class_name
+                        allowed.update(self.synonym_classes.get(class_name, set()))
                 else:
                     allowed = set(group)
                 if wi >= len(words) or words[wi] not in allowed:
