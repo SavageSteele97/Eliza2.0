@@ -13,8 +13,8 @@
 - GitHub Actions test workflow.
 
 ## Not yet verified or complete
-- Latest GitHub Actions runs are still installing dependencies / queued; no passing result for the newest commits has been confirmed.
-- The parser is a Python reimplementation, not a bit-for-bit MAD/SLIP emulator. It still needs broader compatibility tests against known original ELIZA transcripts.
+- Latest GitHub Actions run completed successfully, including pytest. This confirms the current automated test suite passes, not full historical compatibility or Windows behavior.
+- The parser is a Python reimplementation, not a bit-for-bit MAD/SLIP emulator. Golden regression cases now cover keyword priority, computer responses, reassembly rotation, and NONE fallback; broader transcript-level compatibility testing remains.
 - Memory behavior is implemented as a four-entry queue with rotating templates; exact historical runtime scheduling still needs validation.
 - The OASST1 corpus has not yet been downloaded on the user's PC. Its dataset card declares Apache-2.0; review its terms and provenance before redistribution.
 - No neural checkpoint has been trained. A small ranker will only select among script-authored replies; it is not a general-knowledge chatbot.
