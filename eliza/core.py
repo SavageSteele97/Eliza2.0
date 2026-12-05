@@ -284,7 +284,7 @@ class ElizaScript:
                         linked = self.keywords.get(str(link_form[0])[1:].upper())
                         if linked:
                             candidates.extend(self._run_keyword_candidates(
-                                linked, self._normalise(prepared), visited))
+                                linked, re.findall(r"[A-Z']+|[0-9]+", prepared.upper()), visited))
                     continue
                 answer = self._expand_reassembly(rule, captures)
                 if answer:
