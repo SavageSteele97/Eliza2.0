@@ -98,6 +98,16 @@ class ElizaScript:
             i = 1
             while i < len(form) and isinstance(form[i], str):
                 item = form[i]
+                if item.upper() == "DLIST":
+                    i += 1
+                    if i < len(form) and isinstance(form[i], list):
+                        class_words = _flatten_words(form[i])
+                        for class_name in class_words:
+                            class_name = class_name[1:] if class_name.startswith("/") else class_name
+                            if class_name:
+                                self.synonym_classes.setdefault(class_name, set()).add(name)
+                        i += 1
+                    continue
                 if item.isdigit():
                     key.priority = int(item)
                 elif item == "=" and i + 1 < len(form):
@@ -141,7 +151,7 @@ class ElizaScript:
         result = []
         for word in words:
             key = self.keywords.get(word)
-            if key and key.substitute:
+            if key and key.substitute and not key.decompositions:
                 word = key.substitute
             result.append(word)
         return result
