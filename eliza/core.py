@@ -296,9 +296,13 @@ class ElizaScript:
     def _record_memory(self, words: list[str]) -> None:
         if not self.memory_rule:
             return
-        for form in self.memory_rule[2:]:
-            if not isinstance(form, list) or "=" not in form:
-                continue
+        forms = [form for form in self.memory_rule[2:]
+                 if isinstance(form, list) and "=" in form]
+        if not forms:
+            return
+        start = self.memory_cursor % len(forms)
+        for offset in range(len(forms)):
+            form = forms[(start + offset) % len(forms)]
             split_at = form.index("=")
             captures = self._match(form[:split_at], words)
             if captures is None:
