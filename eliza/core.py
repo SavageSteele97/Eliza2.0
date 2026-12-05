@@ -7,6 +7,7 @@ than silently interpreted as ordinary text.
 from __future__ import annotations
 
 import re
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,8 @@ class ElizaScript:
         self.synonym_classes: dict[str, set[str]] = {}
         self.initial = "PLEASE TELL ME YOUR PROBLEM."
         self.memory_rule: list[Any] | None = None
+        self.memory_queue: deque[str] = deque(maxlen=4)
+        self.memory_cursor = 0
         self._load(parse_sexprs(source))
 
     @classmethod
@@ -232,9 +235,19 @@ class ElizaScript:
     def _expand_reassembly(self, rule: list[Any], captures: list[str]) -> str | None:
         if rule and rule[0] == "NEWKEY":
             return None
-        # PRE is a script-level pre-transformation; fail explicitly for now.
         if rule and rule[0] == "PRE":
-            raise NotImplementedError("PRE reassembly is not yet implemented")
+            if len(rule) < 3 or not isinstance(rule[1], list) or not isinstance(rule[2], list):
+                raise ValueError("Malformed PRE reassembly rule")
+            prepared = self._expand_reassembly(rule[1], captures)
+            if not prepared:
+                return None
+            link_form = rule[2]
+            if not link_form or not str(link_form[0]).startswith("="):
+                raise ValueError("PRE must end with a (=KEYWORD) link")
+            linked = self.keywords.get(str(link_form[0])[1:].upper())
+            if not linked:
+                return None
+            return self._run_keyword(linked, self._normalise(prepared), set())
         output: list[str] = []
         for atom in _flatten_words(rule):
             if atom.isdigit():
@@ -247,45 +260,73 @@ class ElizaScript:
         answer = re.sub(r"\s+([,.!?])", r"\1", answer)
         return answer if answer.endswith((".", "?", "!")) else answer + "."
 
+    def _run_keyword(self, key: Keyword, words: list[str], visited: set[str]) -> str | None:
+        if key.name in visited:
+            return None
+        visited = visited | {key.name}
+        if key.link:
+            linked = self.keywords.get(key.link)
+            if linked:
+                return self._run_keyword(linked, words, visited)
+        for decomposition in key.decompositions:
+            captures = self._match(decomposition.pattern, words)
+            if captures is None:
+                continue
+            rules = decomposition.reassemblies
+            if not rules:
+                continue
+            selected = decomposition.cursor % len(rules)
+            decomposition.cursor += 1
+            # A NEWKEY asks the main loop to try the next input keyword.
+            for step in range(len(rules)):
+                rule = rules[(selected + step) % len(rules)]
+                if len(rule) == 1 and isinstance(rule[0], str) and rule[0].startswith("="):
+                    linked = self.keywords.get(rule[0][1:].upper())
+                    if linked:
+                        answer = self._run_keyword(linked, words, visited)
+                        if answer:
+                            return answer
+                    continue
+                answer = self._expand_reassembly(rule, captures)
+                if answer:
+                    return answer
+        return None
+
+    def _record_memory(self, words: list[str]) -> None:
+        if not self.memory_rule:
+            return
+        for form in self.memory_rule[2:]:
+            if not isinstance(form, list) or "=" not in form:
+                continue
+            split_at = form.index("=")
+            captures = self._match(form[:split_at], words)
+            if captures is None:
+                continue
+            answer = self._expand_reassembly(form[split_at + 1:], captures)
+            if answer:
+                self.memory_queue.append(answer)
+                self.memory_cursor += 1
+                return
+
     def response_candidates(self, text: str) -> list[str]:
         words = self._normalise(text)
+        self._record_memory(words)
         for key in self._keyword_candidates(words):
-            if key.link:
-                linked = self.keywords.get(key.link)
-                if linked:
-                    key = linked
-            for decomposition in key.decompositions:
-                captures = self._match(decomposition.pattern, words)
-                if captures is None:
-                    continue
-                # The neural scorer may choose among ELIZA-authored reassemblies.
-                candidates: list[str] = []
-                for rule in decomposition.reassemblies:
-                    if len(rule) == 1 and isinstance(rule[0], str) and rule[0].startswith("="):
-                        linked = self.keywords.get(rule[0][1:].upper())
-                        if linked:
-                            for linked_decomp in linked.decompositions:
-                                linked_caps = self._match(linked_decomp.pattern, words)
-                                if linked_caps is not None:
-                                    candidates.extend(
-                                        a for a in (self._expand_reassembly(r, linked_caps)
-                                                    for r in linked_decomp.reassemblies) if a
-                                    )
-                        continue
-                    answer = self._expand_reassembly(rule, captures)
-                    if answer is not None:
-                        candidates.append(answer)
-                if candidates:
-                    unique = list(dict.fromkeys(candidates))
-                    selected = decomposition.cursor % len(unique)
-                    decomposition.cursor += 1
-                    return unique[selected:] + unique[:selected]
-                # NEWKEY: try the next keyword found in the same input.
+            answer = self._run_keyword(key, words, set())
+            if answer:
+                return [answer]
+        if self.memory_queue:
+            return [self.memory_queue.popleft()]
         fallback = self.keywords.get("NONE")
         if fallback and fallback.decompositions:
-            choices = fallback.decompositions[0].reassemblies
-            if choices:
-                return [a for a in (self._expand_reassembly(r, [""]) for r in choices) if a]
+            decomposition = fallback.decompositions[0]
+            rules = decomposition.reassemblies
+            if rules:
+                selected = decomposition.cursor % len(rules)
+                decomposition.cursor += 1
+                answer = self._expand_reassembly(rules[selected], [""])
+                if answer:
+                    return [answer]
         return ["PLEASE GO ON."]
 
     def respond(self, text: str) -> str:
