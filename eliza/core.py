@@ -151,20 +151,20 @@ class ElizaScript:
 
     def _normalise(self, text: str) -> list[str]:
         words = re.findall(r"[A-Z']+|[0-9]+", text.upper())
-        result = []
-        for word in words:
-            key = self.keywords.get(word)
-            if key and key.substitute and not key.decompositions:
-                word = key.substitute
-            result.append(word)
-        return result
+        return [self.keywords[word].substitute
+                if word in self.keywords and self.keywords[word].substitute
+                else word for word in words]
 
     def _keyword_candidates(self, words: list[str]) -> list[Keyword]:
         found: list[tuple[int, int, Keyword]] = []
         seen: set[str] = set()
         for pos, word in enumerate(words):
             key = self.keywords.get(word)
-            if key and key.name not in seen:
+            if not key:
+                continue
+            if key.substitute and not key.decompositions:
+                key = self.keywords.get(key.substitute, key)
+            if key.name not in seen:
                 found.append((key.priority, pos, key))
                 seen.add(key.name)
         found.sort(key=lambda item: (-item[0], item[1]))
@@ -233,21 +233,8 @@ class ElizaScript:
         return result
 
     def _expand_reassembly(self, rule: list[Any], captures: list[str]) -> str | None:
-        if rule and rule[0] == "NEWKEY":
+        if rule and rule[0] in {"NEWKEY", "PRE"}:
             return None
-        if rule and rule[0] == "PRE":
-            if len(rule) < 3 or not isinstance(rule[1], list) or not isinstance(rule[2], list):
-                raise ValueError("Malformed PRE reassembly rule")
-            prepared = self._expand_reassembly(rule[1], captures)
-            if not prepared:
-                return None
-            link_form = rule[2]
-            if not link_form or not str(link_form[0]).startswith("="):
-                raise ValueError("PRE must end with a (=KEYWORD) link")
-            linked = self.keywords.get(str(link_form[0])[1:].upper())
-            if not linked:
-                return None
-            return self._run_keyword(linked, self._normalise(prepared), set())
         output: list[str] = []
         for atom in _flatten_words(rule):
             if atom.isdigit():
@@ -260,14 +247,15 @@ class ElizaScript:
         answer = re.sub(r"\s+([,.!?])", r"\1", answer)
         return answer if answer.endswith((".", "?", "!")) else answer + "."
 
-    def _run_keyword(self, key: Keyword, words: list[str], visited: set[str]) -> str | None:
+    def _run_keyword_candidates(self, key: Keyword, words: list[str],
+                                visited: set[str]) -> list[str]:
         if key.name in visited:
-            return None
+            return []
         visited = visited | {key.name}
         if key.link:
             linked = self.keywords.get(key.link)
             if linked:
-                return self._run_keyword(linked, words, visited)
+                return self._run_keyword_candidates(linked, words, visited)
         for decomposition in key.decompositions:
             captures = self._match(decomposition.pattern, words)
             if captures is None:
@@ -275,22 +263,35 @@ class ElizaScript:
             rules = decomposition.reassemblies
             if not rules:
                 continue
-            selected = decomposition.cursor % len(rules)
+            start = decomposition.cursor % len(rules)
             decomposition.cursor += 1
-            # A NEWKEY asks the main loop to try the next input keyword.
-            for step in range(len(rules)):
-                rule = rules[(selected + step) % len(rules)]
+            candidates: list[str] = []
+            for offset in range(len(rules)):
+                rule = rules[(start + offset) % len(rules)]
                 if len(rule) == 1 and isinstance(rule[0], str) and rule[0].startswith("="):
                     linked = self.keywords.get(rule[0][1:].upper())
                     if linked:
-                        answer = self._run_keyword(linked, words, visited)
-                        if answer:
-                            return answer
+                        candidates.extend(self._run_keyword_candidates(linked, words, visited))
+                    continue
+                if rule and rule[0] == "NEWKEY":
+                    continue
+                if rule and rule[0] == "PRE":
+                    if len(rule) < 3 or not isinstance(rule[1], list) or not isinstance(rule[2], list):
+                        raise ValueError("Malformed PRE reassembly rule")
+                    prepared = self._expand_reassembly(rule[1], captures)
+                    link_form = rule[2]
+                    if prepared and link_form and str(link_form[0]).startswith("="):
+                        linked = self.keywords.get(str(link_form[0])[1:].upper())
+                        if linked:
+                            candidates.extend(self._run_keyword_candidates(
+                                linked, self._normalise(prepared), visited))
                     continue
                 answer = self._expand_reassembly(rule, captures)
                 if answer:
-                    return answer
-        return None
+                    candidates.append(answer)
+            if candidates:
+                return list(dict.fromkeys(candidates))
+        return []
 
     def _record_memory(self, words: list[str]) -> None:
         if not self.memory_rule:
@@ -309,12 +310,13 @@ class ElizaScript:
                 return
 
     def response_candidates(self, text: str) -> list[str]:
+        raw_words = re.findall(r"[A-Z']+|[0-9]+", text.upper())
         words = self._normalise(text)
         self._record_memory(words)
-        for key in self._keyword_candidates(words):
-            answer = self._run_keyword(key, words, set())
-            if answer:
-                return [answer]
+        for key in self._keyword_candidates(raw_words):
+            candidates = self._run_keyword_candidates(key, words, set())
+            if candidates:
+                return candidates
         if self.memory_queue:
             return [self.memory_queue.popleft()]
         fallback = self.keywords.get("NONE")
@@ -322,11 +324,11 @@ class ElizaScript:
             decomposition = fallback.decompositions[0]
             rules = decomposition.reassemblies
             if rules:
-                selected = decomposition.cursor % len(rules)
+                start = decomposition.cursor % len(rules)
                 decomposition.cursor += 1
-                answer = self._expand_reassembly(rules[selected], [""])
-                if answer:
-                    return [answer]
+                answers = [self._expand_reassembly(rules[(start+i) % len(rules)], [""])
+                           for i in range(len(rules))]
+                return list(dict.fromkeys(a for a in answers if a))
         return ["PLEASE GO ON."]
 
     def respond(self, text: str) -> str:
