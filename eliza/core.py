@@ -172,9 +172,15 @@ class ElizaScript:
                 group = _flatten_words(atom)
                 if not group:
                     return None
-                if group[0].startswith("*"):
+                if group[0] == "*":
+                    group = group[1:]
+                elif group[0].startswith("*"):
                     group[0] = group[0][1:]
-                if wi >= len(words) or words[wi] not in group:
+                if len(group) == 1 and group[0].startswith("/"):
+                    allowed = self.synonym_classes.get(group[0][1:], set())
+                else:
+                    allowed = set(group)
+                if wi >= len(words) or words[wi] not in allowed:
                     return None
                 return walk(pi + 1, wi + 1, captures + [words[wi]])
             if isinstance(atom, str) and atom.startswith("(/") and atom.endswith(")"):
@@ -241,11 +247,8 @@ class ElizaScript:
                 # The neural scorer may choose among ELIZA-authored reassemblies.
                 candidates: list[str] = []
                 for rule in decomposition.reassemblies:
-                    answer = self._expand_reassembly(rule, captures)
-                    if answer is None:
-                        continue
-                    if answer.startswith("="):
-                        linked = self.keywords.get(answer[1:].split()[0])
+                    if len(rule) == 1 and isinstance(rule[0], str) and rule[0].startswith("="):
+                        linked = self.keywords.get(rule[0][1:].upper())
                         if linked:
                             for linked_decomp in linked.decompositions:
                                 linked_caps = self._match(linked_decomp.pattern, words)
@@ -255,7 +258,9 @@ class ElizaScript:
                                                     for r in linked_decomp.reassemblies) if a
                                     )
                         continue
-                    candidates.append(answer)
+                    answer = self._expand_reassembly(rule, captures)
+                    if answer is not None:
+                        candidates.append(answer)
                 if candidates:
                     unique = list(dict.fromkeys(candidates))
                     selected = decomposition.cursor % len(unique)
