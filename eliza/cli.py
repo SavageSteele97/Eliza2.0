@@ -8,7 +8,7 @@ def main():
     parser.add_argument("--script", default="data/scripts/doctor_1966.txt")
     parser.add_argument("--memory", default="data/eliza_memory.sqlite3")
     parser.add_argument("--checkpoint", default=None,
-                        help="Optional trained from-scratch brain checkpoint")
+                        help="Optional trained from-scratch generative brain checkpoint")
     args = parser.parse_args()
     if not Path(args.script).exists():
         raise SystemExit(f"ELIZA script not found: {Path(args.script).resolve()}")
