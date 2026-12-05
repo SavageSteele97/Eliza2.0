@@ -1,17 +1,18 @@
-"""One ELIZA turn pipeline: script candidates, memory context, neural ranking."""
-from pathlib import Path
+"""ELIZA remains the conversation engine; its trained brain generates language."""
 from eliza.core import ElizaScript
 from memory.store import MemoryStore
+from brain.prompt import eliza_trace
+
 
 class ElizaSession:
     def __init__(self, script_path, memory_path="data/eliza_memory.sqlite3", checkpoint=None):
         self.engine = ElizaScript.from_file(script_path)
         self.memory = MemoryStore(memory_path)
         self.history = []
-        self.ranker = None
+        self.brain = None
         if checkpoint:
-            from brain.ranker import NeuralReranker
-            self.ranker = NeuralReranker(checkpoint)
+            from brain.generator import NeuralBrain
+            self.brain = NeuralBrain(checkpoint)
 
     def _context(self, current):
         lines = [f"USER: {u}\nELIZA: {a}" for u, a in self.history[-8:]]
@@ -43,14 +44,16 @@ class ElizaSession:
             if len(parts) != 2 or not all(p.strip() for p in parts):
                 return "Use: /correct original message | preferred response"
             self.memory.correct(parts[0], parts[1])
-            return "CORRECTION STORED FOR FUTURE TRAINING."
+            return "CORRECTION STORED FOR FUTURE TRAINING"
 
-        candidates = self.engine.response_candidates(text)
-        if self.ranker is not None:
-            answer = self.ranker.choose(self._context(text), candidates)
-        else:
-            # Candidate generation already advanced the script's reassembly
-            # cycle; use that same candidate list instead of generating twice.
-            answer = candidates[0]
+        context = self._context(text)
+        trace = eliza_trace(self.engine, text)
+        script_response = self.engine.respond(text)
+        answer = script_response
+        if self.brain is not None:
+            generated = self.brain.generate(context, trace, script_response,
+                                            self.memory.corrections(limit=8))
+            if generated:
+                answer = generated
         self.history.append((text, answer))
         return answer
