@@ -62,3 +62,21 @@ eliza2 --checkpoint checkpoints/eliza_brain.pt
 ```
 
 Do not enable the ranker with an untrained or random checkpoint. A small model trained on a small dialogue corpus is not a general-knowledge LLM; the ranker only chooses among replies written by the ELIZA script.
+
+
+## Prepare the dialogue corpus
+
+The optional corpus pipeline downloads the pinned OpenAssistant OASST1 revision, filters for English reviewed messages, reconstructs up to eight prior turns, and writes train/validation JSONL plus a provenance manifest. It does not download model weights.
+
+```powershell
+python -m pip install -e ".[data]"
+python -m brain.prepare_oasst1
+```
+
+Review `data/oasst1/provenance.json` and the source dataset terms before redistributing processed data. Train the from-scratch ranker using:
+
+```powershell
+python -m brain.train --jsonl data/oasst1/train.jsonl --out checkpoints/eliza_brain.pt --epochs 5
+```
+
+The validation split is reserved for evaluation; do not train on it.
