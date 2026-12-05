@@ -1,25 +1,27 @@
 # Build status
 
 ## Committed
-- Initial project metadata and console entry point.
-- Initial script-driven ELIZA parser/response scaffold.
-- A reduced DOCTOR-style script sample.
-- Random-initialized byte-level decoder Transformer and a local training script.
-- SQLite memory and correction storage.
-- Dataset license review notes.
+- Python project metadata and console entry point.
+- Verbatim transcribed 1966 DOCTOR script from the CACM appendix, with attribution in the source file.
+- Script parser and matcher for standard rules, priorities, simple substitutions, keyword links, DLIST classes, wildcard groups, and numbered captures.
+- One session pipeline: ELIZA produces response candidates; optional neural checkpoint ranks only those candidates.
+- Persistent SQLite facts and correction examples with explicit commands.
+- Random-initialized byte-level Transformer and dialogue-JSONL training path.
+- Unit tests and GitHub Actions test workflow.
 
-## Not yet complete or verified
-- The ELIZA script parser is not yet fully compatible with all operators in the 1965 scripts.
-- The neural model is not yet integrated into response selection/generation.
-- No corpus has been downloaded or curated.
-- No training has been run; there are no weights/checkpoints.
-- No five-minute dialogue, context-retention, memory, or repetition evaluations have been run.
+## Known limitations
+- Full MAD/SLIP behavior is not reproduced.
+- PRE reassembly rules and the original four-slot script MEMORY pre-recording behavior are not implemented yet.
+- NEWKEY handling is basic: it advances to another matching keyword when a decomposition has no usable reassembly.
+- Synonym/DLIST and pattern semantics still need comparison against the original program and expanded regression tests.
+- The neural reranker has not been trained and must not be enabled without a checkpoint produced by the training script.
+- No training corpus has been downloaded or licensed/curated.
+- No local tests have been executed in this environment; CI is configured but has not yet reported a result.
 - No Windows installer or release ZIP exists.
 
-## Next engineering milestones
-1. Finish and test historical script operators and parser semantics.
-2. Connect the neural model to the same ELIZA turn pipeline (candidate scoring and/or constrained reassembly, not a second chatbot).
-3. Add explicit fact extraction/confirmation and memory retrieval to the turn pipeline.
-4. Build corpus preprocessing with provenance and licensing manifests.
-5. Run controlled training, save checkpoints, and evaluate on held-out dialogue tasks.
-6. Package only after automated tests and a real Windows run.
+## Next milestones
+1. Verify CI and repair any failing tests.
+2. Implement PRE and the four-entry script MEMORY mechanism.
+3. Build a licensed dataset preprocessing/download pipeline with provenance manifest.
+4. Train on user's Windows GPU, evaluate held-out dialogue and context tests, and only then activate the neural ranker.
+5. Package a Windows launcher after real local testing.
