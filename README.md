@@ -80,3 +80,11 @@ python -m brain.train --jsonl data/oasst1/train.jsonl --out checkpoints/eliza_br
 ```
 
 The validation split is reserved for evaluation; do not train on it.
+
+Evaluate on the held-out validation split (not used for training):
+
+```powershell
+python -m brain.evaluate --checkpoint checkpoints/eliza_brain.pt --jsonl data/oasst1/validation.jsonl
+```
+
+The reported byte-level perplexity measures held-out response prediction only. It does not prove conversational quality; the separate multi-turn ELIZA tests remain necessary.
