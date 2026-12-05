@@ -7,7 +7,7 @@
 - PRE reassembly execution and four-slot script MEMORY pre-recording/retrieval.
 - One conversation pipeline: ELIZA generates candidate replies; an optional randomly initialized neural model ranks only those candidates.
 - Persistent SQLite facts and corrections.
-- Random-init byte-level Transformer and response-only training loop.
+- Random-init byte-level Transformer, response-only training loop, and held-out validation likelihood evaluator.
 - Pinned OASST1 preparation script that reconstructs multi-turn context and writes train/validation JSONL plus provenance.
 - Regression tests for the original script, PRE, memory, and dataset reconstruction.
 - GitHub Actions test workflow.
