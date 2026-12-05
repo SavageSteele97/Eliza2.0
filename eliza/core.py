@@ -176,15 +176,27 @@ class ElizaScript:
 
     @staticmethod
     def _transform(text: str) -> str:
+        # Use placeholders so the two directions do not undo each other.
         pairs = [
-            (r"\bI\b", "YOU"), (r"\bME\b", "YOU"), (r"\bMY\b", "YOUR"),
-            (r"\bAM\b", "ARE"), (r"\bYOU\b", "I"), (r"\bYOUR\b", "MY"),
-            (r"\bYOURS\b", "MINE"), (r"\bMYSELF\b", "YOURSELF"),
-            (r"\bYOURSELF\b", "MYSELF"),
+            (r"\bI\b", "__ELIZA_I__"), (r"\bME\b", "__ELIZA_ME__"),
+            (r"\bMY\b", "__ELIZA_MY__"), (r"\bAM\b", "__ELIZA_AM__"),
+            (r"\bYOU\b", "__ELIZA_YOU__"), (r"\bYOUR\b", "__ELIZA_YOUR__"),
+            (r"\bYOURS\b", "__ELIZA_YOURS__"),
+            (r"\bMYSELF\b", "__ELIZA_MYSELF__"),
+            (r"\bYOURSELF\b", "__ELIZA_YOURSELF__"),
         ]
         result = text
-        for pattern, replacement in pairs:
-            result = re.sub(pattern, replacement, result)
+        for pattern, placeholder in pairs:
+            result = re.sub(pattern, placeholder, result)
+        replacements = {
+            "__ELIZA_I__": "YOU", "__ELIZA_ME__": "YOU",
+            "__ELIZA_MY__": "YOUR", "__ELIZA_AM__": "ARE",
+            "__ELIZA_YOU__": "I", "__ELIZA_YOUR__": "MY",
+            "__ELIZA_YOURS__": "MINE", "__ELIZA_MYSELF__": "YOURSELF",
+            "__ELIZA_YOURSELF__": "MYSELF",
+        }
+        for placeholder, word in replacements.items():
+            result = result.replace(placeholder, word)
         return result
 
     def response_candidates(self, text: str) -> list[str]:
