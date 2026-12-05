@@ -10,8 +10,7 @@ REVISION = "ce64ff01fbdce79f3e2113de946700d16c591d32"
 DEFAULT_SCRIPT = Path("data/scripts/doctor_1966.txt")
 
 
-def make_pairs(rows, engine=None, max_context_messages=8):
-    engine = engine or ElizaScript.from_file(DEFAULT_SCRIPT)
+def make_pairs(rows, script_path=DEFAULT_SCRIPT, max_context_messages=8):
     by_id = {row["message_id"]: row for row in rows}
     for row in rows:
         if row.get("role") != "assistant" or row.get("lang") != "en":
@@ -42,15 +41,20 @@ def make_pairs(rows, engine=None, max_context_messages=8):
         if not response:
             continue
         context = "\n".join(f"{role}: {text}" for role, text in chain)
-        yield {"context": context, "eliza_trace": eliza_trace(engine, chain[-1][1]),
-               "response": response}
+        # Match the runtime prompt format: calculate both trace and actual
+        # script response using a fresh instance so dataset row order cannot
+        # leak or mutate ELIZA's rotating reassembly/MEMORY state.
+        engine = ElizaScript.from_file(script_path)
+        trace = eliza_trace(engine, chain[-1][1])
+        script_candidate = engine.respond(chain[-1][1])
+        yield {"context": context, "eliza_trace": trace,
+               "script_candidate": script_candidate, "response": response}
 
 
 def write_split(split, path, script_path):
-    rows = [dict(item) for item in split]
-    engine, count = ElizaScript.from_file(script_path), 0
+    count = 0
     with path.open("w", encoding="utf-8") as out:
-        for pair in make_pairs(rows, engine):
+        for pair in make_pairs([dict(item) for item in split], script_path):
             out.write(json.dumps(pair, ensure_ascii=False) + "\n")
             count += 1
     return count
@@ -78,8 +82,8 @@ def main():
         "filters": ["English only", "reviewed assistant replies with English prompter parent",
                     "exclude deleted messages", "exclude review_result=false"],
         "context": "up to 8 ancestor messages ending with the immediate user prompt",
-        "eliza_conditioning": "keyword, priority, matched decomposition, captures, and script memory",
-        "counts": counts, "format": "JSONL {context,eliza_trace,response}; UTF-8",
+        "eliza_conditioning": "keyword, priority, matched decomposition, captures, link path, script response",
+        "counts": counts, "format": "JSONL {context,eliza_trace,script_candidate,response}; UTF-8",
         "note": "Review source license and dataset terms before redistribution."
     }
     (args.out_dir / "provenance.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
