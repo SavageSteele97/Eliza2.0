@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from datasets import load_dataset
 
 DATASET = "OpenAssistant/oasst1"
 REVISION = "ce64ff01fbdce79f3e2113de946700d16c591d32"
@@ -63,6 +62,7 @@ def main():
     parser.add_argument("--out-dir", type=Path, default=Path("data/oasst1"))
     args = parser.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    from datasets import load_dataset
     dataset = load_dataset(DATASET, revision=REVISION)
     counts = {}
     for split_name in ("train", "validation"):
