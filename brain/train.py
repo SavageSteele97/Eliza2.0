@@ -35,7 +35,7 @@ class DialogueDataset(Dataset):
             sequence = prefix + target
             if len(sequence) < 2:
                 continue
-            self.examples.append(sequence)
+            self.examples.append((sequence, len(prefix)))
         if not self.examples:
             raise ValueError("No usable JSONL dialogue examples were found")
         self.context = context
@@ -44,16 +44,15 @@ class DialogueDataset(Dataset):
         return len(self.examples)
 
     def __getitem__(self, index):
-        seq = self.examples[index]
+        seq, response_start = self.examples[index]
         x = torch.zeros(self.context, dtype=torch.long)
         y = torch.full((self.context,), -100, dtype=torch.long)
         values = torch.tensor(list(seq), dtype=torch.long)
         n = min(len(values), self.context)
         x[:n] = values[:n]
-        y[:n-1] = values[1:n]
-        # Only train on response bytes, not the prompt/context prefix.
-        response_start = max(0, len(seq) - len(seq.split(SEPARATOR.encode("utf-8"))[-1]))
-        y[:max(0, response_start-1)] = -100
+        # At position p the model predicts byte p+1. Mask all prompt targets.
+        if n > 1:
+            y[max(0, response_start - 1):n - 1] = values[max(1, response_start):n]
         return x, y
 
 def main():
@@ -86,7 +85,7 @@ def main():
         print(f"epoch {epoch}/{args.epochs} loss={total/max(1,len(loader)):.4f}")
     args.out.parent.mkdir(parents=True,exist_ok=True)
     torch.save({"model":model.state_dict(),"config":model.config,
-                "random_init":True,"training_examples":len(ds),
+                "random_init":True,"trained":True,"training_examples":len(ds),
                 "format":"dialogue_jsonl_v1","corpus_file":str(args.jsonl)},args.out)
     print(f"saved {args.out}")
 
