@@ -39,7 +39,7 @@ python -m pip install -e .
 eliza2
 ```
 
-The default script is the transcribed 1966 DOCTOR appendix. The parser is still a partial implementation; PRE and the original four-slot MEMORY behavior are not yet implemented.
+The default script is the transcribed 1966 DOCTOR appendix. The parser currently implements the documented subset of the script format, including PRE handling and a four-entry rotating MEMORY queue. Historical scheduling compatibility remains under test.
 
 ## Train the optional neural ranker
 
