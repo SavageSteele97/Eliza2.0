@@ -88,3 +88,19 @@ python -m brain.evaluate --checkpoint checkpoints/eliza_brain.pt --jsonl data/oa
 ```
 
 The reported byte-level perplexity measures held-out response prediction only. It does not prove conversational quality; the separate multi-turn ELIZA tests remain necessary.
+
+## Evaluate candidate ranking directly
+
+The brain's runtime job is to rank replies authored by the ELIZA script. Build a labeled JSONL benchmark where each record contains a dialogue context, at least two actual script-generated candidate replies, and the index of the preferred reply:
+
+```json
+{"context":"USER: I feel lonely\nELIZA: HOW LONG HAVE YOU FELT LONELY?","candidates":["DO COMPUTERS WORRY YOU?","DO YOU OFTEN FEEL LONELY?","WHY DO YOU SAY THAT?"],"correct_index":1}
+```
+
+Run the direct ranking evaluation:
+
+```powershell
+python -m brain.evaluate_ranking --checkpoint checkpoints/eliza_brain.pt --jsonl data/eliza_ranking_eval.jsonl
+```
+
+It reports top-1 accuracy, mean reciprocal rank, and a random-choice baseline. This benchmark must contain real ELIZA-generated candidates with a defensible preferred-reply label. OASST1 validation perplexity is not a substitute, and ranking scores on a hand-built benchmark do not by themselves establish general conversational quality.
