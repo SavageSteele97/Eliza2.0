@@ -1,0 +1,27 @@
+# Starter prompts for the DOCTOR candidate benchmark.
+# One utterance per line. Add your own prompts before generating candidates.
+I feel sad.
+I feel happy.
+I am lonely.
+I am afraid.
+I want to be loved.
+I want to understand myself.
+I cannot sleep.
+I do not like my mother.
+My father makes me angry.
+My family never listens to me.
+I dream about falling.
+I had a strange dream.
+I remember my childhood.
+I think you are intelligent.
+You remind me of my doctor.
+Why do you ask that?
+Can computers help people?
+Machines make me nervous.
+I am worried about the future.
+I feel better today.
+I do not know what I want.
+Perhaps I am wrong.
+Yes, I think so.
+No, I disagree.
+I am sorry.
