@@ -7,8 +7,8 @@ class NeuralReranker:
     def __init__(self, checkpoint):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         payload = torch.load(checkpoint, map_location=self.device, weights_only=False)
-        if not payload.get("random_init", False):
-            raise ValueError("Refusing checkpoint not marked as random-init training")
+        if not payload.get("random_init", False) or not payload.get("trained", False):
+            raise ValueError("Refusing checkpoint without verified random-init training metadata")
         self.model = TinyGPT(**payload["config"]).to(self.device)
         self.model.load_state_dict(payload["model"])
         self.model.eval()
