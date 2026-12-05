@@ -187,30 +187,42 @@ class ElizaScript:
             result = re.sub(pattern, replacement, result)
         return result
 
-    def respond(self, text: str) -> str:
+    def response_candidates(self, text: str) -> list[str]:
+        """Return candidate replies authored by the active ELIZA script."""
         words = re.findall(r"[A-Z']+|[.,!?]", text.upper())
         words = [w for w in words if w not in {".", ",", "!", "?"}]
+        candidates: list[str] = []
         for _, keyword in self._keyword_candidates(words):
             for decomposition in keyword.decompositions:
                 captures = self._match(decomposition.pattern, words)
-                if captures is None or not decomposition.reassemblies:
+                if captures is None:
                     continue
-                selected = decomposition.reassemblies[
-                    decomposition.cursor % len(decomposition.reassemblies)
-                ]
-                decomposition.cursor += 1
-                output: list[str] = []
-                for token in selected:
-                    if token.isdigit():
-                        index = int(token) - 1
-                        if 0 <= index < len(captures):
-                            output.extend(self._transform(captures[index]).split())
-                    else:
-                        output.append(token)
-                return " ".join(output).replace(" ,", ",").replace(" .", ".") + "."
-        fallback = self.keywords.get("NONE")
-        if fallback and fallback.decompositions:
-            choices = fallback.decompositions[0].reassemblies
-            if choices:
-                return " ".join(choices[0]) + "."
-        return "PLEASE GO ON."
+                for selected in decomposition.reassemblies:
+                    output: list[str] = []
+                    for token in selected:
+                        if token.isdigit():
+                            index = int(token) - 1
+                            if 0 <= index < len(captures):
+                                output.extend(self._transform(captures[index]).split())
+                        else:
+                            output.append(token)
+                    answer = " ".join(output).replace(" ,", ",").replace(" .", ".").strip()
+                    if answer:
+                        candidates.append(answer if answer.endswith((".", "?", "!")) else answer + ".")
+        if not candidates:
+            fallback = self.keywords.get("NONE")
+            if fallback and fallback.decompositions:
+                candidates.extend(" ".join(choice).strip() + "."
+                                  for choice in fallback.decompositions[0].reassemblies)
+        return list(dict.fromkeys(candidates)) or ["PLEASE GO ON."]
+
+    def respond(self, text: str) -> str:
+        candidates = self.response_candidates(text)
+        answer = candidates[0]
+        words = re.findall(r"[A-Z']+|[.,!?]", text.upper())
+        for _, keyword in self._keyword_candidates(words):
+            for decomposition in keyword.decompositions:
+                if self._match(decomposition.pattern, words) is not None:
+                    decomposition.cursor += 1
+                    return candidates[(decomposition.cursor - 1) % len(candidates)]
+        return answer
