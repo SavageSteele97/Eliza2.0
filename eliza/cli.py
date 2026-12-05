@@ -5,7 +5,7 @@ from eliza.session import ElizaSession
 
 def main():
     parser = argparse.ArgumentParser(description="ELIZA 2.0 integrated console")
-    parser.add_argument("--script", default="data/scripts/tape.200")
+    parser.add_argument("--script", default="data/scripts/doctor_1966.txt")
     parser.add_argument("--memory", default="data/eliza_memory.sqlite3")
     parser.add_argument("--checkpoint", default=None,
                         help="Optional trained from-scratch brain checkpoint")
