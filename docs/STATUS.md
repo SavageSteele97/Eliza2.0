@@ -18,14 +18,14 @@
 - Memory behavior is implemented as a four-entry queue with rotating templates; exact historical runtime scheduling still needs validation.
 - The OASST1 corpus has not yet been downloaded on the user's PC. Its dataset card declares Apache-2.0; review its terms and provenance before redistribution.
 - No neural checkpoint has been trained. A small ranker will only select among script-authored replies; it is not a general-knowledge chatbot.
-- No labeled benchmark of actual DOCTOR-script candidate replies has been created or evaluated yet. The ranking evaluator is implemented but has not been run against a trained checkpoint.
+- An unlabeled benchmark generator now creates candidate sets directly from the 1966 DOCTOR script. It intentionally assigns no preferred-response labels; human annotation and a multi-turn benchmark are still outstanding. The ranking evaluator has not been run against a trained checkpoint.
 - No five-minute conversation evaluation has been run.
 - No Windows release ZIP or installer exists.
 
 ## Next milestones
-1. Get CI green and fix regressions.
+1. Keep CI green and fix regressions. The candidate generator, its tests, and annotation guide are committed; generator/test CI runs passed.
 2. Compare script behavior against reference ELIZA test conversations.
 3. Download/prepare OASST1 and record corpus counts and provenance.
-4. Create a labeled benchmark from actual DOCTOR-script candidate replies; train from random initialization, then measure candidate-ranking accuracy and multi-turn context behavior.
+4. Prepare a prompt bank, generate actual DOCTOR-script candidate sets, annotate defensible preferred replies, and create a separate multi-turn benchmark. Then train from random initialization and measure candidate-ranking accuracy.
 5. Add memory-aware tests and run five-minute conversation trials.
 6. Package only after verified Windows launch and tests.
