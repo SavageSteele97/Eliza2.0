@@ -28,3 +28,37 @@ The `rupertl/eliza-ctss` restoration documents that the ELIZA and SLIP source wa
 
 ## Build status
 Scaffold in progress. Nothing in this repository should be described as trained, validated, or release-ready until test logs and checkpoints exist.
+
+
+## Run the rule engine
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+eliza2
+```
+
+The default script is the transcribed 1966 DOCTOR appendix. The parser is still a partial implementation; PRE and the original four-slot MEMORY behavior are not yet implemented.
+
+## Train the optional neural ranker
+
+Prepare a UTF-8 JSONL file with one record per line:
+
+```json
+{"context":"USER: I feel lonely\nELIZA: PLEASE TELL ME MORE.","response":"DO YOU OFTEN FEEL LONELY?"}
+```
+
+Then train from random initialization:
+
+```powershell
+python -m brain.train --jsonl data/dialogue_train.jsonl --out checkpoints/eliza_brain.pt --epochs 5
+```
+
+After a real training run, launch with:
+
+```powershell
+eliza2 --checkpoint checkpoints/eliza_brain.pt
+```
+
+Do not enable the ranker with an untrained or random checkpoint. A small model trained on a small dialogue corpus is not a general-knowledge LLM; the ranker only chooses among replies written by the ELIZA script.
