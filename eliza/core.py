@@ -1,33 +1,29 @@
-"""Script-driven ELIZA core.
+"""Script-driven ELIZA engine with keyword priority and 1966-style patterns.
 
-This is a modern Python engine scaffold, not a claim of bit-for-bit emulation
-of the 1965 MAD/SLIP runtime. It preserves the essential script-driven model:
-keyword priority, decomposition patterns, reassembly choices, synonym links,
-and pronoun/person transformations. Unsupported historical script operators
-raise explicit errors rather than being silently ignored.
+The implementation is a modern Python port of the script model. It does not
+emulate the MAD/SLIP runtime. Unsupported script operators are surfaced rather
+than silently interpreted as ordinary text.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
+from typing import Any
 
-TOKEN_RE = re.compile(r"""\s*(\(|\)|[^\s()]+)""")
-STOPWORDS = {"A", "AN", "THE", "AND", "OR", "BUT", "TO", "OF", "IN", "ON", "FOR"}
-
-
-def tokenize_script(source: str) -> list[str]:
-    return TOKEN_RE.findall(source)
+TOKEN_RE = re.compile(r"\s*(\(|\)|[^\s()]+)")
 
 
-def parse_sexprs(source: str):
-    tokens = tokenize_script(source)
-    stack: list[list] = []
-    roots: list = []
+def parse_sexprs(source: str) -> list[list[Any]]:
+    # ELIZA scripts use semicolon-to-end-of-line comments and a bare START marker.
+    source = "\n".join(line.split(";", 1)[0] for line in source.splitlines())
+    source = re.sub(r"(?m)^\s*START\s*$", "", source)
+    tokens = TOKEN_RE.findall(source)
+    stack: list[list[Any]] = []
+    roots: list[list[Any]] = []
     for token in tokens:
         if token == "(":
-            node: list = []
+            node: list[Any] = []
             if stack:
                 stack[-1].append(node)
             else:
@@ -37,10 +33,10 @@ def parse_sexprs(source: str):
             if not stack:
                 raise ValueError("Unexpected ')' in ELIZA script")
             stack.pop()
-        else:
-            if not stack:
-                raise ValueError(f"Text outside expression: {token}")
+        elif stack:
             stack[-1].append(token)
+        elif token.strip():
+            raise ValueError(f"Text outside expression: {token}")
     if stack:
         raise ValueError("Unclosed '(' in ELIZA script")
     return roots
@@ -48,8 +44,8 @@ def parse_sexprs(source: str):
 
 @dataclass
 class Decomposition:
-    pattern: list[str]
-    reassemblies: list[list[str]]
+    pattern: list[Any]
+    reassemblies: list[list[Any]]
     cursor: int = 0
 
 
@@ -57,184 +53,221 @@ class Decomposition:
 class Keyword:
     name: str
     priority: int = 0
+    substitute: str | None = None
+    link: str | None = None
     decompositions: list[Decomposition] = field(default_factory=list)
-    synonym: str | None = None
 
 
-def _words(value) -> list[str]:
+def _flatten_words(value: Any) -> list[str]:
     if isinstance(value, str):
         return value.upper().split()
-    result: list[str] = []
-    for item in value:
-        if isinstance(item, str):
-            result.extend(item.upper().split())
-    return result
-
-
-def _clean_pattern(pattern: list[str]) -> list[str]:
-    # Historical script wildcards are represented by 0; numbered captures
-    # in reassembly text are retained as strings for substitution.
-    return pattern
+    out: list[str] = []
+    if isinstance(value, list):
+        for item in value:
+            out.extend(_flatten_words(item))
+    return out
 
 
 class ElizaScript:
     def __init__(self, source: str):
         self.keywords: dict[str, Keyword] = {}
-        self.initial = "PLEASE TELL ME MORE."
+        self.synonym_classes: dict[str, set[str]] = {}
+        self.initial = "PLEASE TELL ME YOUR PROBLEM."
+        self.memory_rule: list[Any] | None = None
         self._load(parse_sexprs(source))
 
     @classmethod
     def from_file(cls, path: str | Path) -> "ElizaScript":
         return cls(Path(path).read_text(encoding="utf-8"))
 
-    def _load(self, forms: Iterable[list]) -> None:
-        for form in forms:
+    def _load(self, forms: list[list[Any]]) -> None:
+        for index, form in enumerate(forms):
             if not form:
                 continue
-            if len(form) == 1 and isinstance(form[0], str):
-                self.initial = form[0].strip()
+            # The opening greeting is the one top-level list containing only text.
+            if index == 0 and all(isinstance(x, str) for x in form):
+                self.initial = " ".join(form).strip()
                 continue
-            head = form[0]
-            if not isinstance(head, str):
+            if not isinstance(form[0], str):
                 continue
-            name = head.upper()
-            if name in {"START"}:
+            name = form[0].upper()
+            if name == "MEMORY":
+                self.memory_rule = form
                 continue
-            keyword = Keyword(name=name)
+            key = Keyword(name=name)
             i = 1
             while i < len(form) and isinstance(form[i], str):
                 item = form[i]
                 if item.isdigit():
-                    keyword.priority = int(item)
-                elif item.startswith("=") and len(item) > 1:
-                    keyword.synonym = item[1:].upper()
-                elif item.upper() in {"DLIST", "MY"}:
-                    # These declarations are recognized, but expanded synonym
-                    # dictionaries are added in a later compatibility pass.
-                    pass
+                    key.priority = int(item)
+                elif item == "=" and i + 1 < len(form):
+                    i += 1
+                    key.substitute = str(form[i]).upper()
+                elif item.startswith("="):
+                    key.substitute = item[1:].upper()
                 i += 1
             for entry in form[i:]:
                 if not isinstance(entry, list) or not entry:
                     continue
-                # Rule form: ((decomposition) (reassembly) ...)
+                # Word classes: (WORD DLIST(/TAG WORD ...))
+                if entry[0] == "DLIST":
+                    class_words = _flatten_words(entry[1:])
+                    for tag in class_words:
+                        if tag.startswith("/"):
+                            self.synonym_classes.setdefault(tag[1:], set()).update(
+                                w for w in class_words if not w.startswith("/")
+                            )
+                    continue
+                # Link-only keyword: (HOW (=WHAT))
+                if isinstance(entry[0], str) and entry[0].startswith("="):
+                    key.link = entry[0][1:].upper()
+                    continue
+                # Standard transformation: ((decomposition) (reassembly)...)
                 if isinstance(entry[0], list):
-                    decomp = entry[0]
-                    reas = [r for r in entry[1:] if isinstance(r, list)]
-                    keyword.decompositions.append(
-                        Decomposition(_words(decomp), [_words(r) for r in reas])
-                    )
-                elif isinstance(entry[0], str) and entry[0].startswith("="):
-                    keyword.synonym = entry[0][1:].upper()
-            if name not in {"NONE", "MEMORY"}:
-                self.keywords[name] = keyword
-        # Resolve synonym-only aliases after all keys have been loaded.
+                    pattern = entry[0]
+                    reassemblies = [r for r in entry[1:] if isinstance(r, list)]
+                    if reassemblies:
+                        key.decompositions.append(Decomposition(pattern, reassemblies))
+            self.keywords[name] = key
+
+        # Build alias lookup after all rules exist. Preserve the alias's priority.
         for key in list(self.keywords.values()):
-            if key.synonym and key.name not in self.keywords:
-                self.keywords[key.name] = self.keywords.get(key.synonym, key)
+            if key.substitute and key.substitute not in self.keywords:
+                self.keywords[key.substitute] = Keyword(key.substitute)
 
-    def _keyword_candidates(self, words: list[str]) -> list[tuple[int, Keyword]]:
-        found = []
-        for position, word in enumerate(words):
+    def _normalise(self, text: str) -> list[str]:
+        words = re.findall(r"[A-Z']+|[0-9]+", text.upper())
+        result = []
+        for word in words:
             key = self.keywords.get(word)
-            if key:
-                found.append((position, key))
-        # ELIZA scans input but selects the highest-priority matching keyword.
-        found.sort(key=lambda pair: (-pair[1].priority, pair[0]))
-        return found
+            if key and key.substitute:
+                word = key.substitute
+            result.append(word)
+        return result
 
-    @staticmethod
-    def _match(pattern: list[str], words: list[str]) -> list[str] | None:
-        # Minimal faithful wildcard matcher: 0 means any span. Numbered
-        # captures are generated in order; richer historical operators are
-        # deliberately rejected until their semantics are implemented.
-        captures: list[str] = []
-        p = 0
-        w = 0
-        while p < len(pattern):
-            token = pattern[p]
-            if token == "0":
-                next_literal = pattern[p + 1] if p + 1 < len(pattern) else None
-                if next_literal is None:
-                    captures.append(" ".join(words[w:]))
-                    w = len(words)
-                else:
-                    try:
-                        stop = words.index(next_literal, w)
-                    except ValueError:
-                        return None
-                    captures.append(" ".join(words[w:stop]))
-                    w = stop
-                p += 1
-            elif token.startswith("(*"):
-                raise NotImplementedError("ELIZA synonym wildcard groups are not yet implemented")
-            else:
-                if w >= len(words) or words[w] != token:
+    def _keyword_candidates(self, words: list[str]) -> list[Keyword]:
+        found: list[tuple[int, int, Keyword]] = []
+        seen: set[str] = set()
+        for pos, word in enumerate(words):
+            key = self.keywords.get(word)
+            if key and key.name not in seen:
+                found.append((key.priority, pos, key))
+                seen.add(key.name)
+        found.sort(key=lambda item: (-item[0], item[1]))
+        return [item[2] for item in found]
+
+    def _match(self, pattern: list[Any], words: list[str]) -> list[str] | None:
+        def walk(pi: int, wi: int, captures: list[str]) -> list[str] | None:
+            if pi == len(pattern):
+                return captures if wi == len(words) else None
+            atom = pattern[pi]
+            if atom == "0":
+                # Greedy wildcard with backtracking, as in ELIZA decomposition.
+                for end in range(len(words), wi - 1, -1):
+                    found = walk(pi + 1, end, captures + [" ".join(words[wi:end])])
+                    if found is not None:
+                        return found
+                return None
+            if isinstance(atom, list):
+                group = _flatten_words(atom)
+                if not group:
                     return None
-                w += 1
-            p += 1
-        return captures if w == len(words) else None
+                if group[0].startswith("*"):
+                    group[0] = group[0][1:]
+                if wi >= len(words) or words[wi] not in group:
+                    return None
+                return walk(pi + 1, wi + 1, captures + [words[wi]])
+            if isinstance(atom, str) and atom.startswith("(/") and atom.endswith(")"):
+                tag = atom[2:-1]
+                if wi >= len(words) or words[wi] not in self.synonym_classes.get(tag, set()):
+                    return None
+                return walk(pi + 1, wi + 1, captures + [words[wi]])
+            if wi >= len(words) or words[wi] != str(atom).upper():
+                return None
+            return walk(pi + 1, wi + 1, captures + [words[wi]])
+        return walk(0, 0, [])
 
     @staticmethod
     def _transform(text: str) -> str:
-        # Use placeholders so the two directions do not undo each other.
         pairs = [
-            (r"\bI\b", "__ELIZA_I__"), (r"\bME\b", "__ELIZA_ME__"),
-            (r"\bMY\b", "__ELIZA_MY__"), (r"\bAM\b", "__ELIZA_AM__"),
-            (r"\bYOU\b", "__ELIZA_YOU__"), (r"\bYOUR\b", "__ELIZA_YOUR__"),
-            (r"\bYOURS\b", "__ELIZA_YOURS__"),
-            (r"\bMYSELF\b", "__ELIZA_MYSELF__"),
-            (r"\bYOURSELF\b", "__ELIZA_YOURSELF__"),
+            (r"\bI\b", "__I__"), (r"\bME\b", "__ME__"),
+            (r"\bMY\b", "__MY__"), (r"\bAM\b", "__AM__"),
+            (r"\bYOU\b", "__YOU__"), (r"\bYOUR\b", "__YOUR__"),
+            (r"\bYOURS\b", "__YOURS__"), (r"\bMYSELF\b", "__MYSELF__"),
+            (r"\bYOURSELF\b", "__YOURSELF__"),
         ]
         result = text
         for pattern, placeholder in pairs:
             result = re.sub(pattern, placeholder, result)
-        replacements = {
-            "__ELIZA_I__": "YOU", "__ELIZA_ME__": "YOU",
-            "__ELIZA_MY__": "YOUR", "__ELIZA_AM__": "ARE",
-            "__ELIZA_YOU__": "I", "__ELIZA_YOUR__": "MY",
-            "__ELIZA_YOURS__": "MINE", "__ELIZA_MYSELF__": "YOURSELF",
-            "__ELIZA_YOURSELF__": "MYSELF",
+        mapping = {
+            "__I__": "YOU", "__ME__": "YOU", "__MY__": "YOUR",
+            "__AM__": "ARE", "__YOU__": "I", "__YOUR__": "MY",
+            "__YOURS__": "MINE", "__MYSELF__": "YOURSELF",
+            "__YOURSELF__": "MYSELF",
         }
-        for placeholder, word in replacements.items():
-            result = result.replace(placeholder, word)
+        for old, new in mapping.items():
+            result = result.replace(old, new)
         return result
 
+    def _expand_reassembly(self, rule: list[Any], captures: list[str]) -> str | None:
+        if rule and rule[0] == "NEWKEY":
+            return None
+        # PRE is a script-level pre-transformation; fail explicitly for now.
+        if rule and rule[0] == "PRE":
+            raise NotImplementedError("PRE reassembly is not yet implemented")
+        output: list[str] = []
+        for atom in _flatten_words(rule):
+            if atom.isdigit():
+                index = int(atom) - 1
+                if 0 <= index < len(captures):
+                    output.append(self._transform(captures[index]))
+            else:
+                output.append(atom)
+        answer = " ".join(part for part in output if part).strip()
+        answer = re.sub(r"\s+([,.!?])", r"\1", answer)
+        return answer if answer.endswith((".", "?", "!")) else answer + "."
+
     def response_candidates(self, text: str) -> list[str]:
-        """Return candidate replies authored by the active ELIZA script."""
-        words = re.findall(r"[A-Z']+|[.,!?]", text.upper())
-        words = [w for w in words if w not in {".", ",", "!", "?"}]
-        candidates: list[str] = []
-        for _, keyword in self._keyword_candidates(words):
-            for decomposition in keyword.decompositions:
+        words = self._normalise(text)
+        for key in self._keyword_candidates(words):
+            if key.link:
+                linked = self.keywords.get(key.link)
+                if linked:
+                    key = linked
+            for decomposition in key.decompositions:
                 captures = self._match(decomposition.pattern, words)
                 if captures is None:
                     continue
-                for selected in decomposition.reassemblies:
-                    output: list[str] = []
-                    for token in selected:
-                        if token.isdigit():
-                            index = int(token) - 1
-                            if 0 <= index < len(captures):
-                                output.extend(self._transform(captures[index]).split())
-                        else:
-                            output.append(token)
-                    answer = " ".join(output).replace(" ,", ",").replace(" .", ".").strip()
-                    if answer:
-                        candidates.append(answer if answer.endswith((".", "?", "!")) else answer + ".")
-        if not candidates:
-            fallback = self.keywords.get("NONE")
-            if fallback and fallback.decompositions:
-                candidates.extend(" ".join(choice).strip() + "."
-                                  for choice in fallback.decompositions[0].reassemblies)
-        return list(dict.fromkeys(candidates)) or ["PLEASE GO ON."]
+                # The neural scorer may choose among ELIZA-authored reassemblies.
+                candidates: list[str] = []
+                for rule in decomposition.reassemblies:
+                    answer = self._expand_reassembly(rule, captures)
+                    if answer is None:
+                        continue
+                    if answer.startswith("="):
+                        linked = self.keywords.get(answer[1:].split()[0])
+                        if linked:
+                            for linked_decomp in linked.decompositions:
+                                linked_caps = self._match(linked_decomp.pattern, words)
+                                if linked_caps is not None:
+                                    candidates.extend(
+                                        a for a in (self._expand_reassembly(r, linked_caps)
+                                                    for r in linked_decomp.reassemblies) if a
+                                    )
+                        continue
+                    candidates.append(answer)
+                if candidates:
+                    unique = list(dict.fromkeys(candidates))
+                    selected = decomposition.cursor % len(unique)
+                    decomposition.cursor += 1
+                    return unique[selected:] + unique[:selected]
+                # NEWKEY: try the next keyword found in the same input.
+        fallback = self.keywords.get("NONE")
+        if fallback and fallback.decompositions:
+            choices = fallback.decompositions[0].reassemblies
+            if choices:
+                return [a for a in (self._expand_reassembly(r, [""]) for r in choices) if a]
+        return ["PLEASE GO ON."]
 
     def respond(self, text: str) -> str:
-        candidates = self.response_candidates(text)
-        answer = candidates[0]
-        words = re.findall(r"[A-Z']+|[.,!?]", text.upper())
-        for _, keyword in self._keyword_candidates(words):
-            for decomposition in keyword.decompositions:
-                if self._match(decomposition.pattern, words) is not None:
-                    decomposition.cursor += 1
-                    return candidates[(decomposition.cursor - 1) % len(candidates)]
-        return answer
+        return self.response_candidates(text)[0]
