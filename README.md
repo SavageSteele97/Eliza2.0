@@ -34,7 +34,13 @@ Defaults are deliberately modest for an RTX 4060 Ti 8GB. This is a small from-sc
 python -m brain.train --jsonl data/oasst1/train.jsonl --out checkpoints/eliza_brain.pt --epochs 5 --context 512 --width 256 --layers 4 --heads 8 --batch-size 8
 ```
 
-This creates a checkpoint and a corpus-trained tokenizer beside it.
+This creates a checkpoint and a corpus-trained tokenizer beside it. Evaluate on the untouched validation split:
+
+```powershell
+python -m brain.evaluate --checkpoint checkpoints/eliza_brain.pt --jsonl data/oasst1/validation.jsonl
+```
+
+The reported token loss is a language-model metric, not proof of useful conversation; human multi-turn testing is still required.
 
 ## Run
 ```powershell
